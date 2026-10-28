@@ -1,4 +1,13 @@
 $kind: http-request
-url: ""
-method: GET
+url: "{{baseUrl}}/api/groups"
+method: POST
+body:
+  type: json
+  content: "{\r
+
+    \  \"name\": \"Real Analysis Study Group\",\r
+
+    \  \"description\": \"Preparing for our Real Analysis exams\"\r
+
+    }"
 order: 5000

@@ -1,4 +1,15 @@
 $kind: http-request
-url: ""
-method: GET
+url: "{{baseUrl}}/api/auth/register"
+method: POST
+body:
+  type: json
+  content: "{\r
+
+    \  \"displayName\": \"Test Student One\",\r
+
+    \  \"email\": \"test@example1.com\",\r
+
+    \  \"password\": \"SecurePassword123!\"\r
+
+    }"
 order: 1000

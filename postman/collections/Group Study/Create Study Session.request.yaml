@@ -1,0 +1,12 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/api/groups/{{groupId}}/sessions"
+method: POST
+body:
+  type: json
+  content: "{\r
+
+    \  \"title\": \"Real Analysis - Week 7\"\r
+
+    }"
+order: 10000

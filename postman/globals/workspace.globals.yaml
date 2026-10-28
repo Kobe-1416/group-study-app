@@ -1,2 +1,14 @@
 name: Globals
-values: []
+values:
+  - key: baseUrl
+    value: ''
+    enabled: true
+  - key: groupId
+    value: ''
+    enabled: true
+  - key: sessionId
+    value: ''
+    enabled: true
+  - key: sessiond
+    value: ''
+    enabled: true

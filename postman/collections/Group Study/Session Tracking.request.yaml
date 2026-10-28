@@ -1,4 +1,4 @@
 $kind: http-request
-url: ""
+url: "{{baseUrl}}/api/auth/me"
 method: GET
 order: 3000
