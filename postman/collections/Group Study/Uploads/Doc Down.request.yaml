@@ -1,0 +1,4 @@
+$kind: http-request
+url: "{{baseUrl}}/api/documents/b5d91b5e-752b-4884-b50a-1fae79a77c16/file"
+method: GET
+order: 2000

@@ -2,6 +2,7 @@ import { Router } from 'express';
 
 import { requireAuth } from '../../middleware/requireAuth.js';
 import { requireGroupMember } from '../../middleware/requireGroupMember.js';
+import { attachToSession } from '../documents/documents.controller.js';
 
 
 import {
@@ -38,5 +39,10 @@ router.post('/sessions/:sessionId/leave', leaveSession);
 router.get('/sessions/:sessionId/participants', listParticipants);
 
 router.post('/sessions/:sessionId/end', endSession);
+
+router.post(
+  '/sessions/:sessionId/documents/:documentId',
+  attachToSession
+);
 
 export default router;

@@ -1,0 +1,18 @@
+$kind: http-request
+url: "{{baseUrl}}/api/groups/868fa493-9f7d-41dd-809b-589460d5264a/documents"
+method: POST
+body:
+  type: formdata
+  content:
+    - type: file
+      key: file
+      src:
+        - /C:/Users/Princ/Downloads/Week 7 notes.pdf
+      description: ""
+      disabled: false
+    - type: text
+      key: title
+      value: Week 7 notes
+      description: ""
+      disabled: false
+order: 1000

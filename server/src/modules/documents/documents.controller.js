@@ -1,5 +1,7 @@
 import { uploadDocumentSchema } from './documents.schema.js';
-import { createDocument } from './documents.service.js';
+import { createDocument, getDocumentForDownload } from './documents.service.js';
+import { attachDocumentToSession } from './documents.service.js';
+import { getPath } from '../../storage.js';
 
 export async function uploadDocument(req, res, next) {
   const validation = uploadDocumentSchema.safeParse(req.body);
@@ -26,6 +28,80 @@ export async function uploadDocument(req, res, next) {
       document,
     });
   } catch (error) {
+    next(error);
+  }
+}
+
+export async function downloadDocument(req, res, next) {
+  try {
+    const document = await getDocumentForDownload(
+      req.params.documentId,
+      req.user.id
+    );
+
+    if (!document) {
+      return res.status(404).json({ error: 'Document not found' });
+    }
+
+    const filePath = getPath(document.storage_key);
+
+    res.setHeader('Content-Type', document.mime_type);
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${encodeURIComponent(document.original_filename)}"`
+    );
+
+    return res.sendFile(filePath, (err) => {
+      if (err) next(err);
+    });
+  } catch (error) {
+    if (error.code === '22P02') {
+      return res.status(400).json({ error: 'Invalid document ID' });
+    }
+    next(error);
+  }
+}
+
+import { listGroupDocuments } from './documents.service.js';
+
+export async function listByGroup(req, res, next) {
+  try {
+    const documents = await listGroupDocuments(req.params.groupId);
+    return res.status(200).json({ documents });
+  } catch (error) {
+    if (error.code === '22P02') {
+      return res.status(400).json({ error: 'Invalid group ID' });
+    }
+    next(error);
+  }
+}
+
+export async function attachToSession(req, res, next) {
+  try {
+    const result = await attachDocumentToSession(
+      req.params.sessionId,
+      req.params.documentId,
+      req.user.id
+    );
+
+    if (result.status === 'not_found') {
+      return res.status(404).json({ error: 'Session or document not found' });
+    }
+    if (result.status === 'forbidden') {
+      return res.status(403).json({ error: 'Not a member of this group' });
+    }
+    if (result.status === 'already_attached') {
+      return res.status(409).json({ error: 'Document already attached to session' });
+    }
+
+    return res.status(201).json({
+      message: 'Document attached to session',
+      link: result.link,
+    });
+  } catch (error) {
+    if (error.code === '22P02') {
+      return res.status(400).json({ error: 'Invalid ID' });
+    }
     next(error);
   }
 }

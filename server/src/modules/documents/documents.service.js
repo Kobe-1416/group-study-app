@@ -30,3 +30,58 @@ export async function createDocument({
     client.release();
   }
 }
+
+export async function getDocumentForDownload(documentId, userId) {
+  const result = await pool.query(
+    `SELECT d.id, d.storage_key, d.original_filename, d.mime_type
+     FROM documents d
+     JOIN group_members gm
+       ON gm.group_id = d.group_id AND gm.user_id = $2
+     WHERE d.id = $1`,
+    [documentId, userId]
+  );
+  return result.rows[0] ?? null;
+}
+
+export async function listGroupDocuments(groupId) {
+  const result = await pool.query(
+    `SELECT
+       d.id, d.title, d.original_filename, d.mime_type,
+       d.file_size_bytes, d.page_count, d.uploaded_at,
+       u.id AS uploaded_by_id,
+       u.display_name AS uploaded_by_name
+     FROM documents d
+     JOIN users u ON u.id = d.uploaded_by
+     WHERE d.group_id = $1
+     ORDER BY d.uploaded_at DESC`,
+    [groupId]
+  );
+  return result.rows;
+}
+
+export async function attachDocumentToSession(sessionId, documentId, userId) {
+  const check = await pool.query(
+    `SELECT
+       (gm.user_id IS NOT NULL) AS is_member
+     FROM study_sessions s
+     JOIN documents d ON d.group_id = s.group_id
+     LEFT JOIN group_members gm
+       ON gm.group_id = s.group_id AND gm.user_id = $3
+     WHERE s.id = $1 AND d.id = $2`,
+    [sessionId, documentId, userId]
+  );
+
+  if (check.rows.length === 0) return { status: 'not_found' };
+  if (!check.rows[0].is_member) return { status: 'forbidden' };
+
+  const result = await pool.query(
+    `INSERT INTO session_documents (session_id, document_id)
+     VALUES ($1, $2)
+     ON CONFLICT (session_id, document_id) DO NOTHING
+     RETURNING session_id, document_id, added_at`,
+    [sessionId, documentId]
+  );
+
+  if (result.rows.length === 0) return { status: 'already_attached' };
+  return { status: 'attached', link: result.rows[0] };
+}
