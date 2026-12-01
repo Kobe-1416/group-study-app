@@ -1,4 +1,4 @@
 $kind: http-request
 url: "{{baseUrl}}/api/groups/f5648e0a-ca58-4a0a-83ec-2245254c3cbc"
 method: GET
-order: 8000
+order: 4000

@@ -1,8 +1,12 @@
 import 'dotenv/config';
 import { app } from './app.js';
 import { pool } from './db.js';
+import { initStorage } from './storage.js';
 
 const port = Number(process.env.PORT || 3000);
+
+await initStorage();
+
 const server = app.listen(port, () => {
   console.log(`API listening at http://localhost:${port}`);
 });

@@ -7,7 +7,9 @@ import {
   getDetails,
   getMembers,
 } from './groups.controller.js';
+import { uploadDocument } from '../documents/documents.controller.js';
 import { requireGroupMember } from '../../middleware/requireGroupMember.js';
+import { uploadPdf, sniffPdf } from '../../middleware/upload.js';
 
 
 const router = Router();
@@ -29,6 +31,14 @@ router.get(
   '/:groupId/members',
   requireGroupMember,
   getMembers
+);
+
+router.post(
+  '/:groupId/documents',
+  requireGroupMember,
+  uploadPdf,
+  sniffPdf,
+  uploadDocument
 );
 
 export default router;

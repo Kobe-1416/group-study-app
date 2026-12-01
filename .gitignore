@@ -25,3 +25,7 @@ Thumbs.db
 
 # Temporary files
 *.tmp
+
+
+# Local file development
+server/uploads/
