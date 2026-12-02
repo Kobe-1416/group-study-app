@@ -1,6 +1,10 @@
 import { uploadDocumentSchema } from './documents.schema.js';
-import { createDocument, getDocumentForDownload } from './documents.service.js';
-import { attachDocumentToSession } from './documents.service.js';
+import { attachDocumentToSession,
+        listSessionDocuments,
+        detachDocumentFromSession,
+        createDocument, 
+        getDocumentForDownload
+ } from './documents.service.js';
 import { getPath } from '../../storage.js';
 
 export async function uploadDocument(req, res, next) {
@@ -98,6 +102,43 @@ export async function attachToSession(req, res, next) {
       message: 'Document attached to session',
       link: result.link,
     });
+  } catch (error) {
+    if (error.code === '22P02') {
+      return res.status(400).json({ error: 'Invalid ID' });
+    }
+    next(error);
+  }
+}
+
+export async function listBySession(req, res, next) {
+  try {
+    const result = await listSessionDocuments(req.params.sessionId, req.user.id);
+    if (result.status === 'not_found') {
+      return res.status(404).json({ error: 'Session not found' });
+    }
+    return res.status(200).json({ documents: result.documents });
+  } catch (error) {
+    if (error.code === '22P02') {
+      return res.status(400).json({ error: 'Invalid session ID' });
+    }
+    next(error);
+  }
+}
+
+export async function detachFromSession(req, res, next) {
+  try {
+    const result = await detachDocumentFromSession(
+      req.params.sessionId,
+      req.params.documentId,
+      req.user.id
+    );
+    if (result.status === 'not_found') {
+      return res.status(404).json({ error: 'Session not found' });
+    }
+    if (result.status === 'not_attached') {
+      return res.status(404).json({ error: 'Document not attached to session' });
+    }
+    return res.status(200).json({ message: 'Document detached from session' });
   } catch (error) {
     if (error.code === '22P02') {
       return res.status(400).json({ error: 'Invalid ID' });

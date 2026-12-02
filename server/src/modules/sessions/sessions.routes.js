@@ -2,7 +2,10 @@ import { Router } from 'express';
 
 import { requireAuth } from '../../middleware/requireAuth.js';
 import { requireGroupMember } from '../../middleware/requireGroupMember.js';
-import { attachToSession } from '../documents/documents.controller.js';
+import { attachToSession,
+        listBySession,
+        detachFromSession,
+ } from '../documents/documents.controller.js';
 
 
 import {
@@ -43,6 +46,13 @@ router.post('/sessions/:sessionId/end', endSession);
 router.post(
   '/sessions/:sessionId/documents/:documentId',
   attachToSession
+);
+
+router.get('/sessions/:sessionId/documents', listBySession);
+
+router.delete(
+  '/sessions/:sessionId/documents/:documentId',
+  detachFromSession
 );
 
 export default router;

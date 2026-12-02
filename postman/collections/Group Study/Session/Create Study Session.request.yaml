@@ -1,6 +1,6 @@
 $kind: http-request
 description: ""
-url: "{{baseUrl}}/api/groups/{{groupId}}/sessions"
+url: "{{baseUrl}}/api/groups/94e01f77-21db-4251-a491-478548c01bcf/sessions"
 method: POST
 body:
   type: json

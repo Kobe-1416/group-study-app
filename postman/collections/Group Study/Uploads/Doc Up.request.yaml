@@ -1,5 +1,5 @@
 $kind: http-request
-url: "{{baseUrl}}/api/groups/868fa493-9f7d-41dd-809b-589460d5264a/documents"
+url: "{{baseUrl}}/api/groups/94e01f77-21db-4251-a491-478548c01bcf/documents"
 method: POST
 body:
   type: formdata

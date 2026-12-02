@@ -85,3 +85,47 @@ export async function attachDocumentToSession(sessionId, documentId, userId) {
   if (result.rows.length === 0) return { status: 'already_attached' };
   return { status: 'attached', link: result.rows[0] };
 }
+
+export async function listSessionDocuments(sessionId, userId) {
+  const access = await pool.query(
+    `SELECT 1 FROM study_sessions s
+     JOIN group_members gm ON gm.group_id = s.group_id AND gm.user_id = $2
+     WHERE s.id = $1`,
+    [sessionId, userId]
+  );
+  if (access.rows.length === 0) return { status: 'not_found' };
+
+  const result = await pool.query(
+    `SELECT d.id, d.title, d.original_filename, d.mime_type,
+            d.file_size_bytes, d.page_count, d.uploaded_at,
+            u.id AS uploaded_by_id,
+            u.display_name AS uploaded_by_name,
+            sd.added_at
+     FROM session_documents sd
+     JOIN documents d ON d.id = sd.document_id
+     JOIN users u ON u.id = d.uploaded_by
+     WHERE sd.session_id = $1
+     ORDER BY sd.added_at DESC`,
+    [sessionId]
+  );
+  return { status: 'ok', documents: result.rows };
+}
+
+export async function detachDocumentFromSession(sessionId, documentId, userId) {
+  const access = await pool.query(
+    `SELECT 1 FROM study_sessions s
+     JOIN group_members gm ON gm.group_id = s.group_id AND gm.user_id = $2
+     WHERE s.id = $1`,
+    [sessionId, userId]
+  );
+  if (access.rows.length === 0) return { status: 'not_found' };
+
+  const result = await pool.query(
+    `DELETE FROM session_documents
+     WHERE session_id = $1 AND document_id = $2
+     RETURNING session_id, document_id`,
+    [sessionId, documentId]
+  );
+  if (result.rows.length === 0) return { status: 'not_attached' };
+  return { status: 'detached' };
+}
