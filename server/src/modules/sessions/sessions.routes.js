@@ -6,6 +6,10 @@ import { attachToSession,
         listBySession,
         detachFromSession,
  } from '../documents/documents.controller.js';
+ import {
+  updateProgress, getProgress, listAllProgress,
+} from '../progress/progress.controller.js';
+import { createMessage, listMessages } from '../messages/messages.controller.js';
 
 
 import {
@@ -54,5 +58,12 @@ router.delete(
   '/sessions/:sessionId/documents/:documentId',
   detachFromSession
 );
+
+router.put('/sessions/:sessionId/documents/:documentId/progress', updateProgress);
+router.get('/sessions/:sessionId/documents/:documentId/progress', getProgress);
+router.get('/sessions/:sessionId/documents/:documentId/progress/all', listAllProgress);
+
+router.post('/sessions/:sessionId/messages', createMessage);
+router.get('/sessions/:sessionId/messages', listMessages);
 
 export default router;
