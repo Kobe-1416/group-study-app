@@ -135,6 +135,18 @@ Run `npm run migrate` after adding a new numbered `.sql` file under `server/migr
 - PDF bodies should be stored in managed object storage later, not in PostgreSQL.
 - Once online, use a production database URL with encryption and never commit credentials.
 
-## Next milestone
+## 17. Next milestone — React frontend
 
-Add users + session authentication routes with validation, password hashing, rate limiting, and tests; then group creation and membership endpoints.
+The backend now exposes auth, groups, sessions, documents, progress, chat, and real-time push. The next phase is building the React client against these endpoints.
+
+Scope:
+
+1. Auth flow (login, register, me, logout) with cookie-based session.
+2. Group list, create, join, members.
+3. Session lifecycle: create, list, join, leave, end, participants.
+4. Documents: upload, list, download, attach, detach.
+5. Reading progress UI.
+6. Chat with question/answer threading.
+7. WebSocket subscription to `message:created` and `progress:updated` while inside a session.
+
+Automated backend tests (queued from the chat/progress/sockets work) will be written after the frontend is functional.
