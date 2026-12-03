@@ -32,6 +32,15 @@ export async function upsertProgress(sessionId, documentId, userId, currentPage)
     return { status: 'not_participating' };
   }
 
+  if (currentPage > 0) {
+    const doc = await pool.query(
+      `SELECT page_count FROM documents WHERE id = $1`,
+      [documentId]
+    );
+    const max = doc.rows[0]?.page_count;
+    if (max != null && currentPage > max) return { status: 'page_out_of_range' };
+  }
+
   const result = await pool.query(
     `INSERT INTO reading_progress
        (session_id, document_id, user_id, current_page, furthest_page)

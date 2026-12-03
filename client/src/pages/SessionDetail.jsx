@@ -194,23 +194,26 @@ function SessionDocuments({ groupId, sessionId, onError }) {
       ) : (
         <ul className="divide-y divide-slate-700">
           {attached.map((d) => (
-            <li key={d.id} className="py-2 flex justify-between items-center text-sm">
-              <div>
-                <div className="font-medium">{d.title}</div>
-                <div className="text-xs text-slate-500">{d.original_filename}</div>
+            <li key={d.id} className="py-3">
+              <div className="flex justify-between items-center text-sm">
+                <div>
+                  <div className="font-medium">{d.title}</div>
+                  <div className="text-xs text-slate-500">{d.original_filename}</div>
+                </div>
+                <div className="flex gap-2">
+                  <a
+                    href={`/api/documents/${d.id}/file`}
+                    target="_blank" rel="noreferrer"
+                    className="px-3 py-1.5 rounded bg-slate-700 hover:bg-slate-600"
+                  >Open</a>
+                  <button
+                    disabled={busy}
+                    onClick={() => detach(d.id)}
+                    className="px-3 py-1.5 rounded bg-red-700 hover:bg-red-600 disabled:opacity-50"
+                  >Detach</button>
+                </div>
               </div>
-              <div className="flex gap-2">
-                <a
-                  href={`/api/documents/${d.id}/file`}
-                  target="_blank" rel="noreferrer"
-                  className="px-3 py-1.5 rounded bg-slate-700 hover:bg-slate-600"
-                >Open</a>
-                <button
-                  disabled={busy}
-                  onClick={() => detach(d.id)}
-                  className="px-3 py-1.5 rounded bg-red-700 hover:bg-red-600 disabled:opacity-50"
-                >Detach</button>
-              </div>
+              <DocProgress sessionId={sessionId} documentId={d.id} totalPages={d.page_count} />
             </li>
           ))}
         </ul>
@@ -224,17 +227,21 @@ function SessionChat({ sessionId }) {
   const socket = useSocket();
   const [messages, setMessages] = useState([]);
   const [nextCursor, setNextCursor] = useState(null);
+  const [docs, setDocs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [body, setBody] = useState('');
   const [sending, setSending] = useState(false);
+  const [mode, setMode] = useState('chat'); // 'chat' | 'question'
+  const [qDocId, setQDocId] = useState('');
+  const [qPage, setQPage] = useState('');
+  const [replyTo, setReplyTo] = useState(null); // { id, body, author_name }
   const listRef = useRef(null);
 
   async function loadInitial() {
     setLoading(true); setError('');
     try {
       const data = await api.get(`/api/sessions/${sessionId}/messages?limit=50`);
-      // Server returns newest-first; display oldest-first
       setMessages([...(data.messages ?? [])].reverse());
       setNextCursor(data.nextCursor ?? null);
     } catch (err) { setError(err.message); }
@@ -254,14 +261,17 @@ function SessionChat({ sessionId }) {
   useEffect(() => { loadInitial(); }, [sessionId]);
 
   useEffect(() => {
+    api.get(`/api/sessions/${sessionId}/documents`)
+      .then((d) => setDocs(d.documents ?? []))
+      .catch(() => {});
+  }, [sessionId]);
+
+  useEffect(() => {
     if (!socket) return;
     const onMsg = (payload) => {
       const m = payload.message;
       if (!m || m.session_id !== sessionId) return;
-      setMessages((prev) => {
-        if (prev.some((x) => x.id === m.id)) return prev;
-        return [...prev, m];
-      });
+      setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
     };
     socket.on('message:created', onMsg);
     socket.emit('session:join', sessionId, (ack) => {
@@ -277,16 +287,56 @@ function SessionChat({ sessionId }) {
     if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
   }, [messages.length]);
 
+  function startReply(m) {
+    setReplyTo({ id: m.id, body: m.body, author_name: m.author_name });
+  }
+
+  function cancelReply() {
+    setReplyTo(null);
+  }
+
   async function send(e) {
     e.preventDefault();
     if (!body.trim()) return;
+
+    let payload;
+    if (replyTo) {
+      payload = { kind: 'answer', body, replyToMessageId: replyTo.id };
+    } else if (mode === 'question') {
+      const n = Number(qPage);
+      if (!qDocId) { setError('Pick a document'); return; }
+      if (!Number.isInteger(n) || n < 1) { setError('Page must be a positive integer'); return; }
+      payload = { kind: 'question', body, documentId: qDocId, pageNumber: n };
+    } else {
+      payload = { kind: 'chat', body };
+    }
+
     setSending(true); setError('');
     try {
-      await api.post(`/api/sessions/${sessionId}/messages`, { kind: 'chat', body });
+      await api.post(`/api/sessions/${sessionId}/messages`, payload);
       setBody('');
+      if (replyTo) setReplyTo(null);
     } catch (err) { setError(err.message); }
     finally { setSending(false); }
   }
+
+  function docTitle(m) {
+    return m.document_title ?? docs.find((d) => d.id === m.document_id)?.title ?? 'document';
+  }
+
+  function parentOf(m) {
+    return m.reply_to_message_id
+      ? messages.find((x) => x.id === m.reply_to_message_id) ?? null
+      : null;
+  }
+
+  const placeholder = replyTo
+    ? 'Write your answer…'
+    : mode === 'question'
+    ? 'Ask a question…'
+    : 'Type a message…';
+
+  const questionDisabled = !replyTo && mode === 'question' && docs.length === 0;
 
   return (
     <div className="bg-slate-800 p-4 rounded-lg space-y-3">
@@ -309,29 +359,222 @@ function SessionChat({ sessionId }) {
           <p className="text-slate-500 text-sm">Loading…</p>
         ) : messages.length === 0 ? (
           <p className="text-slate-500 text-sm">No messages yet.</p>
-        ) : messages.map((m) => (
-          <div key={m.id} className="text-sm">
-            <span className="text-slate-400">{m.author_name}</span>
-            {(m.author_id === user?.id) && <span className="text-slate-600"> (you)</span>}
-            <span className="text-slate-600 text-xs ml-2">
-              {new Date(m.created_at).toLocaleTimeString()}
-            </span>
-            <div className="text-slate-100">{m.body}</div>
-          </div>
-        ))}
+        ) : messages.map((m) => {
+          const parent = m.kind === 'answer' ? parentOf(m) : null;
+          return (
+            <div
+              key={m.id}
+              className={m.kind === 'answer' ? 'ml-4 pl-2 border-l-2 border-indigo-700' : ''}
+            >
+              <div className="text-sm">
+                <span className="text-slate-400">{m.author_name}</span>
+                {m.author_id === user?.id && <span className="text-slate-600"> (you)</span>}
+                {m.kind === 'question' && (
+                  <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-900/40 text-amber-300 text-xs">
+                    Q · {docTitle(m)} p.{m.page_number}
+                  </span>
+                )}
+                {m.kind === 'answer' && (
+                  <span className="ml-2 text-xs text-slate-500">
+                    ↳ {parent ? `reply to ${parent.author_name}` : 'answer'}
+                  </span>
+                )}
+                <span className="text-slate-600 text-xs ml-2">
+                  {new Date(m.created_at).toLocaleTimeString()}
+                </span>
+              </div>
+              <div className="text-slate-100">{m.body}</div>
+              {m.kind === 'question' && !replyTo && (
+                <button
+                  onClick={() => startReply(m)}
+                  className="text-xs text-indigo-400 hover:underline mt-0.5"
+                >Reply</button>
+              )}
+            </div>
+          );
+        })}
       </div>
 
-      <form onSubmit={send} className="flex gap-2">
+      {replyTo && (
+        <div className="flex items-center justify-between text-xs bg-slate-700/50 px-2 py-1 rounded">
+          <span className="text-slate-300 truncate">
+            Replying to <b>{replyTo.author_name}</b>: {replyTo.body.slice(0, 60)}
+            {replyTo.body.length > 60 && '…'}
+          </span>
+          <button onClick={cancelReply} className="text-slate-400 hover:text-white ml-2">✕</button>
+        </div>
+      )}
+
+      <form onSubmit={send} className="space-y-2">
+        {!replyTo && (
+          <div className="flex gap-2">
+            <select
+              value={mode} onChange={(e) => setMode(e.target.value)}
+              className="px-2 py-1.5 rounded bg-slate-700 border border-slate-600 text-xs"
+            >
+              <option value="chat">Chat</option>
+              <option value="question">Question</option>
+            </select>
+
+            {mode === 'question' && (
+              <>
+                {docs.length === 0 ? (
+                  <span className="text-xs text-amber-400 self-center">
+                    No documents attached — attach one first
+                  </span>
+                ) : (
+                  <>
+                    <select
+                      value={qDocId} onChange={(e) => setQDocId(e.target.value)}
+                      className="flex-1 px-2 py-1.5 rounded bg-slate-700 border border-slate-600 text-xs"
+                    >
+                      <option value="">Pick document…</option>
+                      {docs.map((d) => (
+                        <option key={d.id} value={d.id}>{d.title}</option>
+                      ))}
+                    </select>
+                    <input
+                      type="number" min="1" value={qPage} onChange={(e) => setQPage(e.target.value)}
+                      placeholder="Page"
+                      className="w-20 px-2 py-1.5 rounded bg-slate-700 border border-slate-600 text-xs"
+                    />
+                  </>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
+        <div className="flex gap-2">
+          <input
+            value={body} onChange={(e) => setBody(e.target.value)}
+            placeholder={placeholder} maxLength={5000}
+            className="flex-1 px-3 py-2 rounded bg-slate-700 border border-slate-600 text-sm"
+          />
+          <button
+            disabled={sending || !body.trim() || questionDisabled}
+            className="px-4 py-2 rounded bg-indigo-600 hover:bg-indigo-500 font-semibold disabled:opacity-50 text-sm"
+          >{sending ? 'Sending…' : 'Send'}</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function DocProgress({ sessionId, documentId, totalPages }) {
+  const { user } = useAuth();
+  const socket = useSocket();
+  const [mine, setMine] = useState(null);
+  const [all, setAll] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [page, setPage] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  async function load() {
+    setLoading(true); setError('');
+    try {
+      const [m, a] = await Promise.all([
+        api.get(`/api/sessions/${sessionId}/documents/${documentId}/progress`),
+        api.get(`/api/sessions/${sessionId}/documents/${documentId}/progress/all`),
+      ]);
+      setMine(m.progress ?? null);
+      setAll(a.progress ?? []);
+      if (m.progress?.current_page != null) setPage(String(m.progress.current_page));
+    } catch (err) { setError(err.message); }
+    finally { setLoading(false); }
+  }
+
+  useEffect(() => { load(); }, [sessionId, documentId]);
+
+  useEffect(() => {
+    if (!socket) return;
+    const onProg = (p) => {
+      if (p?.documentId !== documentId || !p.progress) return;
+      const row = p.progress;
+
+      if (row.user_id === user?.id) setMine(row);
+
+      setAll((prev) => {
+        const idx = prev.findIndex((x) => x.user_id === row.user_id);
+        if (idx === -1) return [...prev, row];
+        const next = prev.slice();
+        next[idx] = { ...next[idx], ...row };
+        return next;
+      });
+    };
+    socket.on('progress:updated', onProg);
+    return () => socket.off('progress:updated', onProg);
+  }, [socket, documentId, user?.id]);
+
+    async function save(e) {
+      e.preventDefault();
+      const n = Number(page);
+      if (!Number.isInteger(n) || n < 1) { setError('Page must be a positive integer'); return; }
+      if (totalPages && n > totalPages) { setError(`Page must be ≤ ${totalPages}`); return; }
+    try {
+      const res = await api.put(
+        `/api/sessions/${sessionId}/documents/${documentId}/progress`,
+        { currentPage: n }
+      );
+      const row = res.progress;
+      if (row) {
+        setMine(row);
+        setAll((prev) => {
+          const idx = prev.findIndex((x) => x.user_id === row.user_id);
+          if (idx === -1) return [...prev, { ...row, display_name: user?.display_name }];
+          const next = prev.slice();
+          next[idx] = { ...next[idx], ...row };
+          return next;
+        });
+      }
+    } catch (err) { setError(err.message); }
+    finally { setSaving(false); }
+  }
+
+  if (loading) return <div className="text-xs text-slate-500 mt-2">Loading progress…</div>;
+
+  return (
+    <div className="mt-2 pl-3 border-l-2 border-slate-700 text-xs space-y-1">
+      {mine ? (
+        <div className="text-slate-300">
+          Your progress: page <span className="font-semibold">{mine.current_page}</span>
+          {totalPages && <> / {totalPages}</>}
+          {' '}(furthest <span className="font-semibold">{mine.furthest_page}</span>{totalPages && <> / {totalPages}</>})
+        </div>
+      ) : (
+        <div className="text-slate-500">No progress recorded yet.</div>
+      )}
+
+      <form onSubmit={save} className="flex gap-2 items-center">
         <input
-          value={body} onChange={(e) => setBody(e.target.value)}
-          placeholder="Type a message…" maxLength={5000}
-          className="flex-1 px-3 py-2 rounded bg-slate-700 border border-slate-600 text-sm"
+          type="number" min="1" max={totalPages ?? undefined}
+          value={page} onChange={(e) => setPage(e.target.value)}
+          placeholder="Page"
+          className="w-20 px-2 py-1 rounded bg-slate-700 border border-slate-600 text-xs"
         />
         <button
-          disabled={sending || !body.trim()}
-          className="px-4 py-2 rounded bg-indigo-600 hover:bg-indigo-500 font-semibold disabled:opacity-50 text-sm"
-        >{sending ? 'Sending…' : 'Send'}</button>
+          disabled={saving || !page}
+          className="px-2 py-1 rounded bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-xs"
+        >{saving ? '…' : 'Update'}</button>
       </form>
+
+      {error && <div className="text-red-400">{error}</div>}
+
+      {all.length > 0 && (
+        <details>
+          <summary className="cursor-pointer text-slate-400">Everyone's progress</summary>
+          <ul className="mt-1 space-y-0.5">
+            {all.map((p) => (
+              <li key={p.user_id} className="text-slate-400">
+                {p.display_name}: {p.current_page}{totalPages && ` / ${totalPages}`}
+                {' '}(furthest {p.furthest_page}{totalPages && ` / ${totalPages}`})
+                {p.user_id === user?.id && ' (you)'}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </div>
   );
 }

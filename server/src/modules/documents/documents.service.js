@@ -1,10 +1,21 @@
 import { pool } from '../../db.js';
 import { save, remove } from '../../storage.js';
+import { PDFDocument } from 'pdf-lib';
+
+async function countPdfPages(buffer) {
+  try {
+    const pdf = await PDFDocument.load(buffer, { ignoreEncryption: true });
+    return pdf.getPageCount();
+  } catch {
+    return null;
+  }
+}
 
 export async function createDocument({
   groupId, userId, title, originalFilename, fileSizeBytes, fileBuffer,
 }) {
   const storageKey = await save(fileBuffer);
+  const pageCount = await countPdfPages(fileBuffer);
   const client = await pool.connect();
 
   try {
@@ -12,12 +23,12 @@ export async function createDocument({
 
     const result = await client.query(
       `INSERT INTO documents
-         (group_id, uploaded_by, title, original_filename,
-          storage_key, mime_type, file_size_bytes)
-       VALUES ($1, $2, $3, $4, $5, 'application/pdf', $6)
-       RETURNING id, group_id, uploaded_by, title, original_filename,
-                 storage_key, mime_type, file_size_bytes, page_count, uploaded_at`,
-      [groupId, userId, title, originalFilename, storageKey, fileSizeBytes]
+        (group_id, uploaded_by, title, original_filename,
+          storage_key, mime_type, file_size_bytes, page_count)
+      VALUES ($1, $2, $3, $4, $5, 'application/pdf', $6, $7)
+      RETURNING id, group_id, uploaded_by, title, original_filename,
+                storage_key, mime_type, file_size_bytes, page_count, uploaded_at`,
+      [groupId, userId, title, originalFilename, storageKey, fileSizeBytes, pageCount]
     );
 
     await client.query('COMMIT');
