@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -89,7 +89,7 @@ export default function GroupDetail() {
                       {s.title}
                     </Link>
                     <div className="text-xs text-slate-500">
-                      {s.status} · {s.participant_count ?? 0} active
+                      {s.status} · {s.active_participants ?? 0} active
                     </div>
                   </div>
                   <Link
@@ -101,7 +101,7 @@ export default function GroupDetail() {
             </ul>
           )}
         </div>
-
+        <GroupDocuments groupId={groupId} />
         <div className="bg-slate-800 p-4 rounded-lg">
           <h2 className="font-semibold mb-3">Members ({members.length})</h2>
           <ul className="divide-y divide-slate-700">
@@ -114,6 +114,94 @@ export default function GroupDetail() {
           </ul>
         </div>
       </main>
+    </div>
+  );
+}
+
+function GroupDocuments({ groupId }) {
+  const [docs, setDocs] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [file, setFile] = useState(null);
+  const [title, setTitle] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const fileInputRef = useRef(null);
+
+  async function load() {
+    setLoading(true); setError('');
+    try {
+      const data = await api.get(`/api/groups/${groupId}/documents`);
+      setDocs(data.documents ?? []);
+    } catch (err) { setError(err.message); }
+    finally { setLoading(false); }
+  }
+
+  useEffect(() => { load(); }, [groupId]);
+
+  async function onUpload(e) {
+    e.preventDefault();
+    if (!file) { setError('Choose a PDF first'); return; }
+    setError(''); setUploading(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('title', title);
+      await api.upload(`/api/groups/${groupId}/documents`, fd);
+      setFile(null); setTitle('');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      await load();
+    } catch (err) { setError(err.message); }
+    finally { setUploading(false); }
+  }
+
+  return (
+    <div className="bg-slate-800 p-4 rounded-lg space-y-3">
+      <h2 className="font-semibold">Documents</h2>
+
+      <form onSubmit={onUpload} className="flex flex-col gap-2 sm:flex-row">
+        <input
+          ref={fileInputRef}
+          type="file" accept="application/pdf"
+          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+          className="flex-1 text-sm text-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:bg-slate-700 file:text-white hover:file:bg-slate-600"
+        />
+        <input
+          required value={title} onChange={(e) => setTitle(e.target.value)}
+          placeholder="Title" minLength={1} maxLength={200}
+          className="px-3 py-2 rounded bg-slate-700 border border-slate-600 text-sm"
+        />
+        <button
+          disabled={uploading || !file}
+          className="px-4 py-2 rounded bg-indigo-600 hover:bg-indigo-500 font-semibold disabled:opacity-50 text-sm"
+        >{uploading ? 'Uploading…' : 'Upload'}</button>
+      </form>
+
+      {error && <p className="text-red-400 text-sm">{error}</p>}
+
+      {loading ? (
+        <p className="text-slate-500 text-sm">Loading…</p>
+      ) : docs.length === 0 ? (
+        <p className="text-slate-500 text-sm">No documents yet.</p>
+      ) : (
+        <ul className="divide-y divide-slate-700">
+          {docs.map((d) => (
+            <li key={d.id} className="py-2 flex justify-between items-center text-sm">
+              <div>
+                <div className="font-medium">{d.title}</div>
+                <div className="text-xs text-slate-500">
+                  {d.original_filename} · {(Number(d.file_size_bytes) / 1024).toFixed(1)} KB
+                  {' · '}by {d.uploaded_by_name}
+                </div>
+              </div>
+              <a
+                href={`/api/documents/${d.id}/file`}
+                target="_blank" rel="noreferrer"
+                className="px-3 py-1.5 rounded bg-slate-700 hover:bg-slate-600"
+              >Download</a>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

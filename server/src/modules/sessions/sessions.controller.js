@@ -12,6 +12,8 @@ import {
   endStudySession,
 } from './sessions.service.js';
 
+import { kickUser, endRoom } from '../../socket.js';
+
 // CREATE
 export async function createSession(req, res, next) {
   const parsed = createSessionSchema.safeParse(req.body);
@@ -108,6 +110,8 @@ export async function leaveSession(req, res, next) {
       });
     }
 
+    kickUser(parsed.data, req.user.id);
+
     return res.status(200).json({
       message: 'Left session successfully',
     });
@@ -140,6 +144,7 @@ export async function listParticipants(req, res, next) {
   }
 }
 
+// END
 export async function endSession(req, res, next) {
   const parsed = sessionIdSchema.safeParse(
     req.params.sessionId
@@ -174,6 +179,8 @@ export async function endSession(req, res, next) {
         error: 'Session has already ended',
       });
     }
+
+    endRoom(parsed.data);
 
     return res.status(200).json({
       message: 'Session ended successfully',

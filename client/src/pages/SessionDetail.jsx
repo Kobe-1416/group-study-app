@@ -1,7 +1,8 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useSocket } from '../context/SocketContext.jsx';
 
 export default function SessionDetail() {
   const { groupId, sessionId } = useParams();
@@ -109,9 +110,228 @@ export default function SessionDetail() {
             </ul>
           )}
         </div>
-
-        <p className="text-slate-500 text-sm">Documents, progress, and chat coming next.</p>
+          <SessionDocuments
+            groupId={groupId}
+            sessionId={sessionId}
+            onError={setError}
+          />
+          <SessionChat sessionId={sessionId} />
       </main>
+    </div>
+  );
+}
+
+function SessionDocuments({ groupId, sessionId, onError }) {
+  const [attached, setAttached] = useState([]);
+  const [available, setAvailable] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [pick, setPick] = useState('');
+
+  async function load() {
+    setLoading(true);
+    try {
+      const [a, g] = await Promise.all([
+        api.get(`/api/sessions/${sessionId}/documents`),
+        api.get(`/api/groups/${groupId}/documents`),
+      ]);
+      const attachedList = a.documents ?? [];
+      const groupList = g.documents ?? [];
+      const attachedIds = new Set(attachedList.map((d) => d.id));
+      setAttached(attachedList);
+      setAvailable(groupList.filter((d) => !attachedIds.has(d.id)));
+    } catch (err) { onError(err.message); }
+    finally { setLoading(false); }
+  }
+
+  useEffect(() => { load(); }, [sessionId, groupId]);
+
+  async function attach() {
+    if (!pick) return;
+    setBusy(true); onError('');
+    try {
+      await api.post(`/api/sessions/${sessionId}/documents/${pick}`);
+      setPick('');
+      await load();
+    } catch (err) { onError(err.message); }
+    finally { setBusy(false); }
+  }
+
+  async function detach(docId) {
+    setBusy(true); onError('');
+    try {
+      await api.del(`/api/sessions/${sessionId}/documents/${docId}`);
+      await load();
+    } catch (err) { onError(err.message); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <div className="bg-slate-800 p-4 rounded-lg space-y-3">
+      <h2 className="font-semibold">Session documents</h2>
+
+      <div className="flex gap-2">
+        <select
+          value={pick} onChange={(e) => setPick(e.target.value)}
+          className="flex-1 px-3 py-2 rounded bg-slate-700 border border-slate-600 text-sm"
+        >
+          <option value="">Attach a group document…</option>
+          {available.map((d) => (
+            <option key={d.id} value={d.id}>{d.title}</option>
+          ))}
+        </select>
+        <button
+          disabled={busy || !pick}
+          onClick={attach}
+          className="px-4 py-2 rounded bg-indigo-600 hover:bg-indigo-500 font-semibold disabled:opacity-50 text-sm"
+        >Attach</button>
+      </div>
+
+      {loading ? (
+        <p className="text-slate-500 text-sm">Loading…</p>
+      ) : attached.length === 0 ? (
+        <p className="text-slate-500 text-sm">No documents attached to this session.</p>
+      ) : (
+        <ul className="divide-y divide-slate-700">
+          {attached.map((d) => (
+            <li key={d.id} className="py-2 flex justify-between items-center text-sm">
+              <div>
+                <div className="font-medium">{d.title}</div>
+                <div className="text-xs text-slate-500">{d.original_filename}</div>
+              </div>
+              <div className="flex gap-2">
+                <a
+                  href={`/api/documents/${d.id}/file`}
+                  target="_blank" rel="noreferrer"
+                  className="px-3 py-1.5 rounded bg-slate-700 hover:bg-slate-600"
+                >Open</a>
+                <button
+                  disabled={busy}
+                  onClick={() => detach(d.id)}
+                  className="px-3 py-1.5 rounded bg-red-700 hover:bg-red-600 disabled:opacity-50"
+                >Detach</button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function SessionChat({ sessionId }) {
+  const { user } = useAuth();
+  const socket = useSocket();
+  const [messages, setMessages] = useState([]);
+  const [nextCursor, setNextCursor] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [body, setBody] = useState('');
+  const [sending, setSending] = useState(false);
+  const listRef = useRef(null);
+
+  async function loadInitial() {
+    setLoading(true); setError('');
+    try {
+      const data = await api.get(`/api/sessions/${sessionId}/messages?limit=50`);
+      // Server returns newest-first; display oldest-first
+      setMessages([...(data.messages ?? [])].reverse());
+      setNextCursor(data.nextCursor ?? null);
+    } catch (err) { setError(err.message); }
+    finally { setLoading(false); }
+  }
+
+  async function loadOlder() {
+    if (!nextCursor) return;
+    try {
+      const data = await api.get(`/api/sessions/${sessionId}/messages?limit=50&before=${nextCursor}`);
+      const older = [...(data.messages ?? [])].reverse();
+      setMessages((prev) => [...older, ...prev]);
+      setNextCursor(data.nextCursor ?? null);
+    } catch (err) { setError(err.message); }
+  }
+
+  useEffect(() => { loadInitial(); }, [sessionId]);
+
+  useEffect(() => {
+    if (!socket) return;
+    const onMsg = (payload) => {
+      const m = payload.message;
+      if (!m || m.session_id !== sessionId) return;
+      setMessages((prev) => {
+        if (prev.some((x) => x.id === m.id)) return prev;
+        return [...prev, m];
+      });
+    };
+    socket.on('message:created', onMsg);
+    socket.emit('session:join', sessionId, (ack) => {
+      if (ack?.error) setError(`Socket join failed: ${ack.error}`);
+    });
+    return () => {
+      socket.off('message:created', onMsg);
+      socket.emit('session:leave', sessionId);
+    };
+  }, [socket, sessionId]);
+
+  useEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
+  }, [messages.length]);
+
+  async function send(e) {
+    e.preventDefault();
+    if (!body.trim()) return;
+    setSending(true); setError('');
+    try {
+      await api.post(`/api/sessions/${sessionId}/messages`, { kind: 'chat', body });
+      setBody('');
+    } catch (err) { setError(err.message); }
+    finally { setSending(false); }
+  }
+
+  return (
+    <div className="bg-slate-800 p-4 rounded-lg space-y-3">
+      <div className="flex justify-between items-center">
+        <h2 className="font-semibold">Chat</h2>
+        {nextCursor && (
+          <button onClick={loadOlder} className="text-xs text-indigo-400 hover:underline">
+            Load older
+          </button>
+        )}
+      </div>
+
+      {error && <p className="text-red-400 text-sm">{error}</p>}
+
+      <div
+        ref={listRef}
+        className="h-72 overflow-y-auto space-y-2 pr-1 border border-slate-700 rounded p-2"
+      >
+        {loading ? (
+          <p className="text-slate-500 text-sm">Loading…</p>
+        ) : messages.length === 0 ? (
+          <p className="text-slate-500 text-sm">No messages yet.</p>
+        ) : messages.map((m) => (
+          <div key={m.id} className="text-sm">
+            <span className="text-slate-400">{m.author_name}</span>
+            {(m.author_id === user?.id) && <span className="text-slate-600"> (you)</span>}
+            <span className="text-slate-600 text-xs ml-2">
+              {new Date(m.created_at).toLocaleTimeString()}
+            </span>
+            <div className="text-slate-100">{m.body}</div>
+          </div>
+        ))}
+      </div>
+
+      <form onSubmit={send} className="flex gap-2">
+        <input
+          value={body} onChange={(e) => setBody(e.target.value)}
+          placeholder="Type a message…" maxLength={5000}
+          className="flex-1 px-3 py-2 rounded bg-slate-700 border border-slate-600 text-sm"
+        />
+        <button
+          disabled={sending || !body.trim()}
+          className="px-4 py-2 rounded bg-indigo-600 hover:bg-indigo-500 font-semibold disabled:opacity-50 text-sm"
+        >{sending ? 'Sending…' : 'Send'}</button>
+      </form>
     </div>
   );
 }

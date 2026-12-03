@@ -1,5 +1,6 @@
 import { createMessageSchema, listMessagesQuerySchema } from './messages.schema.js';
 import { postMessage, getMessages } from './messages.service.js';
+import { emitMessage } from '../../socket.js';
 
 export async function createMessage(req, res, next) {
   const v = createMessageSchema.safeParse(req.body);
@@ -25,7 +26,9 @@ export async function createMessage(req, res, next) {
       return res.status(400).json({ error: 'Replies must target a question' });
     }
 
-    return res.status(201).json({ message: result.message });
+  const message = { ...result.message, author_name: req.user.display_name };
+  emitMessage(req.params.sessionId, message);
+  return res.status(201).json({ message });
   } catch (error) {
     if (error.code === '22P02') return res.status(400).json({ error: 'Invalid session ID' });
     next(error);
