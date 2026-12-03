@@ -1,4 +1,4 @@
-<<<<<<< HEAD
+
 # Group Study App — JavaScript starter
 
 A backend-focused portfolio project. The frontend will be scaffolded with Vite + React (JavaScript); the backend starter is Express + PostgreSQL.
