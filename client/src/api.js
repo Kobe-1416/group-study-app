@@ -1,8 +1,11 @@
+export const API_BASE = import.meta.env.VITE_API_URL || '';
+
 async function request(path, { method = 'GET', body } = {}) {
+  const url = API_BASE + path;
   const headers = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
 
-  const res = await fetch(path, {
+  const res = await fetch(url, {
     method,
     credentials: 'include',
     headers,
@@ -23,7 +26,7 @@ async function request(path, { method = 'GET', body } = {}) {
 }
 
 async function upload(path, formData) {
-  const res = await fetch(path, {
+  const res = await fetch(API_BASE + path, {
     method: 'POST',
     credentials: 'include',
     body: formData,
@@ -47,3 +50,4 @@ export const api = {
   del: (p) => request(p, { method: 'DELETE' }),
   upload,
 };
+

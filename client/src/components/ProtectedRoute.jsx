@@ -1,5 +1,6 @@
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import { API_BASE } from '../api.js';
 
 export function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();

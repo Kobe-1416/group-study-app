@@ -1,13 +1,14 @@
 import { uploadDocumentSchema } from './documents.schema.js';
-import { attachDocumentToSession,
-        listSessionDocuments,
-        detachDocumentFromSession,
-        createDocument, 
-        getDocumentForDownload
- } from './documents.service.js';
+import {
+  attachDocumentToSession,
+  listSessionDocuments,
+  detachDocumentFromSession,
+  createDocument,
+  getDocumentForDownload,
+  listGroupDocuments,
+} from './documents.service.js';
 import { getPath } from '../../storage.js';
-import { emitDocumentUpdate } from '../../socket.js';
-import { emitDocumentUploaded } from '../../socket.js';
+import { emitDocumentUpdate, emitDocumentUploaded } from '../../socket.js';
 
 export async function uploadDocument(req, res, next) {
   const validation = uploadDocumentSchema.safeParse(req.body);
@@ -48,17 +49,8 @@ export async function downloadDocument(req, res, next) {
       return res.status(404).json({ error: 'Document not found' });
     }
 
-    const filePath = getPath(document.storage_key);
-
-    res.setHeader('Content-Type', document.mime_type);
-    res.setHeader(
-      'Content-Disposition',
-      `attachment; filename="${encodeURIComponent(document.original_filename)}"`
-    );
-
-    return res.sendFile(filePath, (err) => {
-      if (err) next(err);
-    });
+    const url = await getPath(document.storage_key, document.original_filename);
+    return res.redirect(url);
   } catch (error) {
     if (error.code === '22P02') {
       return res.status(400).json({ error: 'Invalid document ID' });
@@ -66,8 +58,6 @@ export async function downloadDocument(req, res, next) {
     next(error);
   }
 }
-
-import { listGroupDocuments } from './documents.service.js';
 
 export async function listByGroup(req, res, next) {
   try {

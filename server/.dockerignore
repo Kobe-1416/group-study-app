@@ -1,0 +1,8 @@
+node_modules
+.env
+.env.*
+test
+uploads
+fly.toml
+*.md
+*.log

@@ -1,36 +1,46 @@
-// src/storage.js
-import { randomUUID } from 'node:crypto';
-import { mkdir, writeFile, unlink } from 'node:fs/promises';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import {
+  S3Client,
+  PutObjectCommand,
+  GetObjectCommand,
+  DeleteObjectCommand,
+} from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
-const UPLOADS_ROOT = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  '../uploads'
-);
-const DOCUMENTS_DIR = path.join(UPLOADS_ROOT, 'documents');
+const s3 = new S3Client({
+  region: 'auto',
+  endpoint: `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+  credentials: {
+    accessKeyId: process.env.R2_ACCESS_KEY_ID,
+    secretAccessKey: process.env.R2_SECRET_ACCESS_KEY,
+  },
+});
 
-export async function initStorage() {
-  await mkdir(DOCUMENTS_DIR, { recursive: true });
+const BUCKET = process.env.R2_BUCKET_NAME;
+
+export async function save(buffer, ext = '.pdf') {
+  const key = `${crypto.randomUUID()}${ext}`;
+  await s3.send(
+    new PutObjectCommand({
+      Bucket: BUCKET,
+      Key: key,
+      Body: buffer,
+      ContentType: 'application/pdf',
+    })
+  );
+  return key; // This key is stored in your `documents.storage_key` column
 }
 
-export async function save(fileBuffer, ext = '.pdf') {
-  const storageKey = `${randomUUID()}${ext}`;
-  await writeFile(path.join(DOCUMENTS_DIR, storageKey), fileBuffer);
-  return storageKey;
-}
-
-export function getPath(storageKey) {
-  if (!/^[a-f0-9-]+\.pdf$/i.test(storageKey)) {
-    throw new Error('Invalid storage key');
-  }
-  return path.join(DOCUMENTS_DIR, storageKey);
+export async function getPath(storageKey, filename) {
+  const command = new GetObjectCommand({
+    Bucket: BUCKET,
+    Key: storageKey,
+    ResponseContentDisposition: filename
+      ? `attachment; filename="${encodeURIComponent(filename)}"`
+      : undefined,
+  });
+  return getSignedUrl(s3, command, { expiresIn: 3600 });
 }
 
 export async function remove(storageKey) {
-  try {
-    await unlink(getPath(storageKey));
-  } catch (err) {
-    if (err.code !== 'ENOENT') throw err;
-  }
+  await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: storageKey }));
 }

@@ -13,7 +13,8 @@ export function SocketProvider({ children }) {
       setSocket((prev) => { prev?.disconnect(); return null; });
       return;
     }
-    const s = io('/', { withCredentials: true });
+    const SOCKET_URL = import.meta.env.VITE_API_URL || '/';
+    const s = io(SOCKET_URL, { withCredentials: true });
     s.on('connect', () => console.log('[socket] connected', s.id));
     s.on('connect_error', (e) => console.error('[socket] connect_error', e.message));
     s.on('disconnect', (r) => console.log('[socket] disconnect', r));
