@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
-    "test": "node --env-file=.env.test --test \"test/**/*.test.js\"",
+    "test": "node --env-file=.env.test --test --test-concurrency=1 \"test/**/*.test.js\"",
     "migrate": "node scripts/migrate.js"
   },
   "dependencies": {
@@ -26,6 +26,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "socket.io-client": "^4.8.4",
     "supertest": "^7.3.2"
   }
 }
