@@ -7,6 +7,7 @@ import { attachDocumentToSession,
  } from './documents.service.js';
 import { getPath } from '../../storage.js';
 import { emitDocumentUpdate } from '../../socket.js';
+import { emitDocumentUploaded } from '../../socket.js';
 
 export async function uploadDocument(req, res, next) {
   const validation = uploadDocumentSchema.safeParse(req.body);
@@ -28,10 +29,9 @@ export async function uploadDocument(req, res, next) {
       fileBuffer: req.file.buffer,
     });
 
-    return res.status(201).json({
-      message: 'Document uploaded successfully',
-      document,
-    });
+    const withUploader = { ...document, uploaded_by_name: req.user.display_name };
+    emitDocumentUploaded(req.params.groupId, withUploader);
+    return res.status(201).json({ message: 'Document uploaded successfully', document });
   } catch (error) {
     next(error);
   }

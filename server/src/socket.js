@@ -103,6 +103,10 @@ export function emitSessionCreated(groupId, session) {
   io?.to(groupRoom(groupId)).emit('group:session_created', { groupId, session });
 }
 
+export function emitDocumentUploaded(groupId, document) {
+  io?.to(groupRoom(groupId)).emit('group:document_uploaded', { groupId, document });
+}
+
 export function emitMemberJoined(groupId, member) {
   io?.to(groupRoom(groupId)).emit('group:member_joined', { groupId, member });
 }
@@ -118,8 +122,11 @@ export function kickUser(sessionId, userId) {
 
 export function endRoom(sessionId, groupId) {
   if (!io) return;
-  const rooms = [sessionRoom(sessionId)];
-  if (groupId) rooms.push(groupRoom(groupId));
-  io.to(rooms[0]).to(...rooms.slice(1)).emit('session:ended', { sessionId, groupId });
-  rooms.forEach(r => io.in(r).socketsLeave(r));
+  if (groupId) {
+    io.to(sessionRoom(sessionId)).to(groupRoom(groupId))
+      .emit('session:ended', { sessionId, groupId });
+  } else {
+    io.to(sessionRoom(sessionId)).emit('session:ended', { sessionId });
+  }
+  io.in(sessionRoom(sessionId)).socketsLeave(sessionRoom(sessionId));
 }

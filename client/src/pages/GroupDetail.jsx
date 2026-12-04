@@ -179,6 +179,7 @@ function GroupDocuments({ groupId }) {
   const [title, setTitle] = useState('');
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef(null);
+  const socket = useSocket();
 
   async function load() {
     setLoading(true); setError('');
@@ -190,6 +191,17 @@ function GroupDocuments({ groupId }) {
   }
 
   useEffect(() => { load(); }, [groupId]);
+
+  useEffect(() => {
+    if (!socket) return;
+    const onUploaded = (payload) => {
+      if (payload?.groupId !== groupId) return;
+      const d = payload.document;
+      setDocs((prev) => prev.some((x) => x.id === d.id) ? prev : [d, ...prev]);
+    };
+    socket.on('group:document_uploaded', onUploaded);
+    return () => socket.off('group:document_uploaded', onUploaded);
+  }, [socket, groupId]);
 
   async function onUpload(e) {
     e.preventDefault();

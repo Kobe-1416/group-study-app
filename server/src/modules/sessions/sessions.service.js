@@ -236,16 +236,11 @@ export async function endStudySession(sessionId, userId) {
 
     // Lock the session and check group membership
     const result = await client.query(
-      `SELECT
-         s.id,
-         s.created_by,
-         s.status,
-         gm.role
-       FROM study_sessions s
-       JOIN group_members gm
-         ON gm.group_id = s.group_id
-       WHERE s.id = $1 AND gm.user_id = $2
-       FOR UPDATE OF s`,
+      `SELECT s.id, s.created_by, s.status, s.group_id, gm.role
+      FROM study_sessions s
+      JOIN group_members gm ON gm.group_id = s.group_id
+      WHERE s.id = $1 AND gm.user_id = $2
+      FOR UPDATE OF s`,
       [sessionId, userId]
     );
 

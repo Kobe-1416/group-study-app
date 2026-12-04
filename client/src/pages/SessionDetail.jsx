@@ -307,10 +307,15 @@ function SessionChat({ sessionId, isActive, isParticipant }) {
   useEffect(() => { loadInitial(); }, [sessionId]);
 
   useEffect(() => {
-    api.get(`/api/sessions/${sessionId}/documents`)
-      .then((d) => setDocs(d.documents ?? []))
-      .catch(() => {});
-  }, [sessionId]);
+    if (!socket) return;
+    const reloadDocs = () => {
+      api.get(`/api/sessions/${sessionId}/documents`)
+        .then((d) => setDocs(d.documents ?? []))
+        .catch(() => {});
+    };
+    socket.on('session:document_update', reloadDocs);
+    return () => socket.off('session:document_update', reloadDocs);
+  }, [socket, sessionId]);
 
   useEffect(() => {
     if (!socket) return;
