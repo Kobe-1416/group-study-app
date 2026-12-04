@@ -1,4 +1,7 @@
 $kind: http-request
-url: ""
-method: GET
+url: "{{baseUrl}}/api/sessions/df434ce5-6287-442c-87d9-e62b9f34036d/messages"
+method: POST
+body:
+  type: json
+  content: '{ "body": "x" }'
 order: 3000

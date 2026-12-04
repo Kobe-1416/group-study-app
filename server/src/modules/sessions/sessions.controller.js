@@ -12,7 +12,7 @@ import {
   endStudySession,
 } from './sessions.service.js';
 
-import { kickUser, endRoom } from '../../socket.js';
+import { kickUser, endRoom, emitParticipantUpdate, emitSessionCreated } from '../../socket.js';
 
 // CREATE
 export async function createSession(req, res, next) {
@@ -35,6 +35,8 @@ export async function createSession(req, res, next) {
     if (result.status === 'not_found') {
       return res.status(404).json({ error: 'Group not found' });
     }
+
+    emitSessionCreated(req.params.groupId, { ...result.session, active_participants: 1 });
 
     return res.status(201).json({
       message: 'Session created successfully',
@@ -80,6 +82,7 @@ export async function joinSession(req, res, next) {
       });
     }
 
+    emitParticipantUpdate(parsed.data, result.groupId, { userId: req.user.id, action: 'joined' });
     return res.status(201).json({
       message: 'Joined session successfully',
       participant: result.participant,
@@ -110,6 +113,7 @@ export async function leaveSession(req, res, next) {
       });
     }
 
+    emitParticipantUpdate(parsed.data, result.groupId, { userId: req.user.id, action: 'left' });
     kickUser(parsed.data, req.user.id);
 
     return res.status(200).json({
@@ -180,7 +184,7 @@ export async function endSession(req, res, next) {
       });
     }
 
-    endRoom(parsed.data);
+    endRoom(parsed.data, result.groupId);
 
     return res.status(200).json({
       message: 'Session ended successfully',

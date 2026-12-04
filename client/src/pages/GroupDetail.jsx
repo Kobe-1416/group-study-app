@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useSocket } from '../context/SocketContext.jsx';
 
 export default function GroupDetail() {
   const { groupId } = useParams();
   const { user } = useAuth();
+  const socket = useSocket();
   const [group, setGroup] = useState(null);
   const [members, setMembers] = useState([]);
   const [sessions, setSessions] = useState([]);
@@ -30,6 +32,57 @@ export default function GroupDetail() {
   }
 
   useEffect(() => { load(); }, [groupId]);
+
+  useEffect(() => {
+  if (!socket) return;
+  socket.emit('group:join', groupId, (ack) => {
+    if (ack?.error) console.error('[group] join failed:', ack.error);
+  });
+
+  const onSessionCreated = (payload) => {
+    if (payload?.groupId !== groupId) return;
+    setSessions((prev) => {
+      if (prev.some((s) => s.id === payload.session.id)) return prev;
+      return [payload.session, ...prev];
+    });
+  };
+  const onMemberJoined = (payload) => {
+    if (payload?.groupId !== groupId) return;
+    const m = payload.member;
+    setMembers((prev) => {
+      if (prev.some((x) => x.id === m.user_id)) return prev;
+      return [...prev, { id: m.user_id, display_name: m.display_name, role: m.role, joined_at: m.joined_at }];
+    });
+  };
+  const onParticipant = (payload) => {
+    if (payload?.groupId !== groupId) return;
+    setSessions((prev) => prev.map((s) => {
+      if (s.id !== payload.sessionId) return s;
+      const delta = payload.action === 'joined' ? 1 : -1;
+      return { ...s, active_participants: Math.max(0, (s.active_participants ?? 0) + delta) };
+    }));
+  };
+  const onEnded = (payload) => {
+    if (payload?.groupId !== groupId) return;
+    setSessions((prev) => prev.map((s) => {
+      if (s.id !== payload.sessionId) return s;
+      return { ...s, status: 'ended', active_participants: 0 };
+    }));
+  };
+
+  socket.on('group:session_created', onSessionCreated);
+  socket.on('group:member_joined', onMemberJoined);
+  socket.on('session:participant_update', onParticipant);
+  socket.on('session:ended', onEnded);
+
+  return () => {
+    socket.off('group:session_created', onSessionCreated);
+    socket.off('group:member_joined', onMemberJoined);
+    socket.off('session:participant_update', onParticipant);
+    socket.off('session:ended', onEnded);
+    socket.emit('group:leave', groupId);
+  };
+}, [socket, groupId]);
 
   async function onCreateSession(e) {
     e.preventDefault();

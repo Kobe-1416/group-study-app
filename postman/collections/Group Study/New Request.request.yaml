@@ -1,4 +1,4 @@
 $kind: http-request
-url: ""
+url: http://localhost:3000/api/groups/199c7dc5-771d-464e-aaf2-f5d74bb805c3/sessions
 method: GET
 order: 17000

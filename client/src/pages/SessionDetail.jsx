@@ -4,9 +4,11 @@ import { api } from '../api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useSocket } from '../context/SocketContext.jsx';
 
+
 export default function SessionDetail() {
   const { groupId, sessionId } = useParams();
   const { user } = useAuth();
+  const socket = useSocket();
   const [session, setSession] = useState(null);
   const [participants, setParticipants] = useState([]);
   const [groupRole, setGroupRole] = useState(null);
@@ -31,6 +33,35 @@ export default function SessionDetail() {
   }, [groupId, sessionId]);
 
   useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    if (!socket) return;
+    const onEnded = (payload) => {
+      if (payload?.sessionId === sessionId) load();
+    };
+    const onLeft = (payload) => {
+      if (payload?.sessionId === sessionId) load();
+    };
+    socket.on('session:ended', onEnded);
+    socket.on('session:left', onLeft);
+    return () => {
+      socket.off('session:ended', onEnded);
+      socket.off('session:left', onLeft);
+    };
+  }, [socket, sessionId, load]);
+
+  useEffect(() => {
+    if (!socket) return;
+    const onUpdate = async (payload) => {
+      if (payload?.sessionId !== sessionId) return;
+      try {
+        const p = await api.get(`/api/sessions/${sessionId}/participants`);
+        setParticipants(p.participants ?? []);
+      } catch { /* ignore */ }
+    };
+    socket.on('session:participant_update', onUpdate);
+    return () => socket.off('session:participant_update', onUpdate);
+  }, [socket, sessionId]);
 
   const iAmParticipant = participants.some((p) => (p.user_id ?? p.id) === user?.id);
   const isCreator = session?.created_by === user?.id;
@@ -115,7 +146,11 @@ export default function SessionDetail() {
             sessionId={sessionId}
             onError={setError}
           />
-          <SessionChat sessionId={sessionId} />
+          <SessionChat
+            sessionId={sessionId}
+            isActive={session.status === 'active'}
+            isParticipant={iAmParticipant}
+          />
       </main>
     </div>
   );
@@ -127,6 +162,7 @@ function SessionDocuments({ groupId, sessionId, onError }) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [pick, setPick] = useState('');
+  const socket = useSocket();
 
   async function load() {
     setLoading(true);
@@ -145,6 +181,16 @@ function SessionDocuments({ groupId, sessionId, onError }) {
   }
 
   useEffect(() => { load(); }, [sessionId, groupId]);
+
+  useEffect(() => {
+    if (!socket) return;
+    const onDoc = (payload) => {
+      if (payload?.sessionId !== sessionId) return;
+      load();
+    };
+    socket.on('session:document_update', onDoc);
+    return () => socket.off('session:document_update', onDoc);
+  }, [socket, sessionId]);
 
   async function attach() {
     if (!pick) return;
@@ -222,7 +268,7 @@ function SessionDocuments({ groupId, sessionId, onError }) {
   );
 }
 
-function SessionChat({ sessionId }) {
+function SessionChat({ sessionId, isActive, isParticipant }) {
   const { user } = useAuth();
   const socket = useSocket();
   const [messages, setMessages] = useState([]);
@@ -274,14 +320,19 @@ function SessionChat({ sessionId }) {
       setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
     };
     socket.on('message:created', onMsg);
-    socket.emit('session:join', sessionId, (ack) => {
-      if (ack?.error) setError(`Socket join failed: ${ack.error}`);
-    });
+
+    const shouldJoin = isActive && isParticipant;
+    if (shouldJoin) {
+      socket.emit('session:join', sessionId, (ack) => {
+        if (ack?.error) setError(`Socket join failed: ${ack.error}`);
+      });
+    }
+
     return () => {
       socket.off('message:created', onMsg);
-      socket.emit('session:leave', sessionId);
+      if (shouldJoin) socket.emit('session:leave', sessionId);
     };
-  }, [socket, sessionId]);
+  }, [socket, sessionId, isActive, isParticipant]);
 
   useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;

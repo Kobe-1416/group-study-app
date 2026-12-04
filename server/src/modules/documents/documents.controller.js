@@ -6,6 +6,7 @@ import { attachDocumentToSession,
         getDocumentForDownload
  } from './documents.service.js';
 import { getPath } from '../../storage.js';
+import { emitDocumentUpdate } from '../../socket.js';
 
 export async function uploadDocument(req, res, next) {
   const validation = uploadDocumentSchema.safeParse(req.body);
@@ -98,6 +99,8 @@ export async function attachToSession(req, res, next) {
       return res.status(409).json({ error: 'Document already attached to session' });
     }
 
+    emitDocumentUpdate(req.params.sessionId, { documentId: req.params.documentId, action: 'attached' });
+
     return res.status(201).json({
       message: 'Document attached to session',
       link: result.link,
@@ -138,6 +141,7 @@ export async function detachFromSession(req, res, next) {
     if (result.status === 'not_attached') {
       return res.status(404).json({ error: 'Document not attached to session' });
     }
+    emitDocumentUpdate(req.params.sessionId, { documentId: req.params.documentId, action: 'detached' });
     return res.status(200).json({ message: 'Document detached from session' });
   } catch (error) {
     if (error.code === '22P02') {

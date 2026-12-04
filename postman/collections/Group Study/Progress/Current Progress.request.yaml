@@ -1,4 +1,7 @@
 $kind: http-request
-url: ""
+url: "{{baseUrl}}/api/sessions/df434ce5-6287-442c-87d9-e62b9f34036d/documents/f2342381-0a63-4d5d-9027-fddef1cb774a/progress"
 method: GET
+body:
+  type: json
+  content: "{ \"currentPage\": 3 }\r\n"
 order: 1000

@@ -96,12 +96,11 @@ export async function getGroupSessions(groupId) {
 // Lock the session and check group membership
 async function lockAccessibleSession(client, sessionId, userId) {
   const result = await client.query(
-    `SELECT s.id, s.status
-     FROM study_sessions s
-     JOIN group_members gm
-       ON gm.group_id = s.group_id
-     WHERE s.id = $1 AND gm.user_id = $2
-     FOR UPDATE OF s`,
+    `SELECT s.id, s.status, s.group_id
+      FROM study_sessions s
+      JOIN group_members gm ON gm.group_id = s.group_id
+      WHERE s.id = $1 AND gm.user_id = $2
+      FOR UPDATE OF s`,
     [sessionId, userId]
   );
 
@@ -148,10 +147,7 @@ export async function joinStudySession(sessionId, userId) {
       return { status: 'already_joined' };
     }
 
-    return {
-      status: 'joined',
-      participant: result.rows[0],
-    };
+    return { status: 'joined', participant: result.rows[0], groupId: session.group_id };
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;
@@ -192,7 +188,7 @@ export async function leaveStudySession(sessionId, userId) {
       return { status: 'not_joined' };
     }
 
-    return { status: 'left' };
+    return { status: 'left', groupId: session.group_id };
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;
@@ -297,10 +293,7 @@ export async function endStudySession(sessionId, userId) {
 
     await client.query('COMMIT');
 
-    return {
-      status: 'ended',
-      session: endedSession,
-    };
+    return { status: 'ended', session: endedSession, groupId: session.group_id };
 
   } catch (error) {
     await client.query('ROLLBACK');

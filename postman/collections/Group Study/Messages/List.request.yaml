@@ -1,4 +1,10 @@
 $kind: http-request
-url: ""
+url: "{{baseUrl}}/api/sessions/df434ce5-6287-442c-87d9-e62b9f34036d/messages?limit=2&before=09eeaeee-441f-4cd4-815e-97c843210881"
 method: GET
+queryParams:
+  limit: "2"
+  before: 09eeaeee-441f-4cd4-815e-97c843210881
+body:
+  type: json
+  content: ""
 order: 4000

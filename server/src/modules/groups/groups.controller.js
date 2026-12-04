@@ -2,6 +2,7 @@ import { createGroupSchema } from './groups.schema.js';
 import { createGroup } from './groups.service.js';
 import { joinGroupSchema } from './groups.schema.js';
 import { joinGroup, getUserGroups, getGroupById, getGroupMembers } from './groups.service.js';
+import { emitMemberJoined } from '../../socket.js';
 
 export async function create(req, res, next) {
   const validation = createGroupSchema.safeParse(req.body);
@@ -55,6 +56,13 @@ export async function join(req, res, next) {
         error: 'You are already a member of this group',
       });
     }
+
+    emitMemberJoined(result.group.id, {
+      user_id: result.membership.user_id,
+      display_name: req.user.display_name,
+      role: result.membership.role,
+      joined_at: result.membership.joined_at,
+    });
 
     return res.status(201).json({
       message: 'Joined group successfully',
