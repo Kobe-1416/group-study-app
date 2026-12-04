@@ -248,7 +248,7 @@ function SessionDocuments({ groupId, sessionId, onError }) {
                 </div>
                 <div className="flex gap-2">
                   <a
-                    href={`${import.meta.env.VITE_API_URL || ''}/api/documents/${d.id}/file`}
+                    href={`${import.meta.env.API_URL || ''}/api/documents/${d.id}/file`}
                     target="_blank" rel="noreferrer"
                     className="px-3 py-1.5 rounded bg-slate-700 hover:bg-slate-600"
                   >Open</a>

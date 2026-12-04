@@ -259,7 +259,7 @@ function GroupDocuments({ groupId }) {
                 </div>
               </div>
               <a
-                href={`${import.meta.env.VITE_API_URL || ''}/api/documents/${d.id}/file`}
+                href={`${import.meta.env.API_URL || ''}/api/documents/${d.id}/file`}
                 target="_blank" rel="noreferrer"
                 className="px-3 py-1.5 rounded bg-slate-700 hover:bg-slate-600"
               >Download</a>
