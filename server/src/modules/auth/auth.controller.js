@@ -10,6 +10,7 @@ const SESSION_COOKIE_OPTS = {
   httpOnly: true,
   secure: isProd,
   sameSite: isProd ? 'none' : 'lax',
+  partitioned: isProd,
   path: '/',
 };
 
@@ -24,7 +25,12 @@ export async function register(req, res) {
   }
 
   try {
-    const user = await registerUser(validation.data);
+    const { token, user } = await registerUser(validation.data);
+
+    res.cookie('session', token, {
+      ...SESSION_COOKIE_OPTS,
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
 
     return res.status(201).json({
       message: 'Account created successfully',

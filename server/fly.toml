@@ -1,5 +1,5 @@
 app = "group-study-app"
-primary_region = "jnb"
+primary_region = "fra"
 
 [build]
   dockerfile = "Dockerfile"

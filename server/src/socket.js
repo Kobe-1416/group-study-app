@@ -8,7 +8,14 @@ const userRoom = (id) => `user:${id}`;
 const groupRoom = (id) => `group:${id}`;
 
 export function initSocket(httpServer) {
-  io = new Server(httpServer);
+  io = new Server(httpServer, {
+    cors: {
+      origin: [
+        'https://academic-warriors-seven.vercel.app',
+      ],
+      credentials: true,
+    },
+  });
 
   io.use(async (socket, next) => {
     try {

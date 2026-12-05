@@ -16,7 +16,26 @@ export async function registerUser(data) {
     [displayName, email, passwordHash]
   );
 
-  return result.rows[0];
+  const user = result.rows[0];
+
+  const token = crypto.randomBytes(32).toString('hex');
+  const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+
+  await pool.query(
+    `INSERT INTO auth_sessions (token_hash, user_id, expires_at)
+     VALUES ($1, $2, $3)`,
+    [tokenHash, user.id, expiresAt]
+  );
+
+  return {
+    token,
+    user: {
+      id: user.id,
+      email: user.email,
+      display_name: user.display_name,
+    },
+  };
 }
 
 export async function loginUser(email, password) {
