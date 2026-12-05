@@ -7,6 +7,10 @@
     {
       "source": "/socket.io/:path*",
       "destination": "https://group-study-app.fly.dev/socket.io/:path*"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
     }
   ]
 }
