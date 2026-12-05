@@ -1,12 +1,14 @@
 {
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/api/:path*",
-      "destination": "https://group-study-app.fly.dev/api/:path*"
+      "source": "/api/(.*)",
+      "destination": "https://group-study-app.fly.dev/api/$1"
     },
     {
-      "source": "/socket.io/:path*",
-      "destination": "https://group-study-app.fly.dev/socket.io/:path*"
+      "source": "/socket.io/(.*)",
+      "destination": "https://group-study-app.fly.dev/socket.io/$1"
     },
     {
       "source": "/(.*)",
